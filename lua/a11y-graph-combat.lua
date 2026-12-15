@@ -507,7 +507,7 @@ function M.new(ui)
         local state = combat and combat.state and combat.state()
         if state then
             local actor, res = state.actor or {}, state.resources or {}
-            parts[#parts + 1] = table.concat({ tostring(state.inCombat), tostring(state.myTurn), tostring(state.endTurnRequested),
+            parts[#parts + 1] = table.concat({ tostring(state.inCombat), tostring(state.turnBased), tostring(state.myTurn), tostring(state.endTurnRequested),
                 tostring(actor.health and actor.health.hp), table.concat(state.acting or {}, ","),
                 tostring(res.action), tostring(res.bonus), tostring(res.reaction), tostring(res.movement) }, ";")
             if state.inCombat and combat.order then

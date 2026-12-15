@@ -871,6 +871,8 @@
   <content contentuid="BG3AccessCombatEmptySlot" version="1">leer</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Varianten</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Zug beenden abgebrochen</content>
+  <content contentuid="BG3AccessTurnBasedOff" version="1">[1] aus</content>
+  <content contentuid="BG3AccessTurnBasedWorldTurn" version="1">Zug der Welt</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Erfahrung: je [1] für [2] Gruppenmitglieder</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] kann eine Stufe aufsteigen</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">von [1] auf [2]</content>

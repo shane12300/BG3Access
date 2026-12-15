@@ -871,6 +871,8 @@
   <content contentuid="BG3AccessCombatEmptySlot" version="1">empty</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Variants</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">End turn cancelled</content>
+  <content contentuid="BG3AccessTurnBasedOff" version="1">[1] off</content>
+  <content contentuid="BG3AccessTurnBasedWorldTurn" version="1">World's turn</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Experience: [1] each for [2] party members</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] can level up</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">from [1] to [2]</content>

@@ -404,6 +404,11 @@ do
     player.CombatParticipant={CombatHandle={}}
     check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg in a fight")
     player.CombatParticipant=nil
+    -- The game's turn-based mode out of a fight: the turn's movement is the player's to spend.
+    player.IsInFTB={}
+    local refused,why=Server.walkMove(player,65536,{0,0,2})
+    check(not refused and why=="turn-based mode" and not moved,"no walk leg in turn-based mode: "..tostring(why))
+    player.IsInFTB=nil
     path.DestinationReached=false
     check(not Server.walkMove(player,65536,{0,0,2}) and not moved,"no walk leg without a complete route")
     path.DestinationReached=true
@@ -420,6 +425,11 @@ do
     for _,fn in ipairs(ticks) do if fn then fn() end end
     check(purged=="player" and Server.legCombat,"a fight starting during a leg stops it on the server")
     player.CombatParticipant=nil; purged=nil; Osi.GetPosition=function() return 0,0,0 end
+    check(Server.walkMove(player,65536,{0,0,2}),"another leg is walked")
+    player.IsInFTB={}
+    for _,fn in ipairs(ticks) do if fn then fn() end end
+    check(purged=="player","turn-based mode switched on during a leg stops it on the server")
+    player.IsInFTB=nil; purged=nil
     check(h.walkStop(actor) and requests[#requests].stop==true,"a stop is sent to the server")
     check(Server.walkStop(player,65536) and purged=="player","the server stops the walk as the game's scripts do")
     Osi.PurgeOsirisQueue=nil; Ext.Events=nil

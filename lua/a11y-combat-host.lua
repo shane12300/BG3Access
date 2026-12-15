@@ -129,6 +129,11 @@ function M.new()
     end
     local function team(entity) return soft(function() return tostring(entity.TurnBased.CombatTeam) end) end
     local function isPartyEntity(entity) return soft(function() return entity.PartyMember end) ~= nil end
+    -- The game's turn-based mode, in a fight or out of one: the entity's own tag
+    -- (eoc::ftb::IsInFtbComponent). The one place the mode is read on the client; whether the
+    -- client holds the tag is probes/probe-ftb.lua's first question.
+    local function turnBasedMode(entity) return soft(function() return entity.IsInFTB end) ~= nil end
+    h.turnBasedMode = turnBasedMode
 
     -- The shared player view model. Every HUD widget's DataContext carries CurrentPlayer; the
     -- controller HUD has no HotBar, so the Minimap (x:Name kept on both HUDs) and the
@@ -255,7 +260,11 @@ function M.new()
         end
         s.actor.conditions = conditions
         s.resources = resourcesOf(entity)
-        if not fighters then return s end
+        -- The game's turn-based mode out of a fight (the bar's EnterFTBButton): turns, movement
+        -- and the end-turn button as in a fight, with no roster. s.turns is either.
+        s.turnBased = not fighters and turnBasedMode(entity)
+        s.turns = s.inCombat or s.turnBased
+        if not s.turns then return s end
         -- Y on the pad, Space on the keyboard: the turn ends once the party agrees.
         local pcp = prop(vm, "PlayerCharacterProperties")
         local requested = prop(pcp, "EndTurnRequested")
@@ -276,6 +285,8 @@ function M.new()
         end
         s.partyTurn = #inTurn > 0
         s.myTurn = s.partyTurn and prop(vm, "IsCurrentTurn") == true
+        -- In the mode nobody of ours in turn is the world's turn: everyone else acts at once.
+        if not fighters then s.worldTurn = not s.partyTurn; return s end
         if not s.partyTurn then
             local mine = team(entity)
             local _, sides = overlay()

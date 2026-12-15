@@ -604,6 +604,9 @@ function M.new()
         end
         part("level")
         local combat=component(entity,"CombatParticipant")
+        -- A fight, or the game's turn-based mode out of one (the entity's IsInFTB tag, as
+        -- a11y-combat-host reads it): movement is the turn's, so every walk is the game's own click.
+        local turns=soft(function() return combat.CombatHandle end)~=nil or soft(function() return entity.IsInFTB end)~=nil
         -- On the pad, the creature or object the game's own target cycle (the d-pad) has
         -- selected: GetPickingHelper(1).Selection.field_0_Entity, its place in the cycle in
         -- field_8_TurnOrder (read live by the old reader since 2026-08).
@@ -642,7 +645,7 @@ function M.new()
         end
         part("picking")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,turns=turns,movement=movement(entity),
             stepHeight=tonumber((soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight end))) or 0.6}
         h.actor.climbHeight=climbHeight(entity,h.actor)
         part("actor")
@@ -882,7 +885,9 @@ function M.new()
             -- the turn's movement is counted on the plain route, and the game keeps passages
             -- out of it (CanUseCombatPortals), so they stay off there: set both ways, as a
             -- request from the game's pool keeps its last user's settings (below).
+            -- The game's turn-based mode out of a fight counts movement the same way.
             local fighting=soft(function() return entity.CombatParticipant.CombatHandle end)~=nil
+                or soft(function() return entity.IsInFTB end)~=nil
             path.CanUsePortals=not fighting
             -- A request comes from the game's pool with the last user's settings (live
             -- 2026-12-13: IsBidirectionalSearch true on one request, false on the next, and a

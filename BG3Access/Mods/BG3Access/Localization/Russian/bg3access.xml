@@ -871,6 +871,8 @@
   <content contentuid="BG3AccessCombatEmptySlot" version="1">пусто</content>
   <content contentuid="BG3AccessCombatVariants" version="1">Варианты</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Конец хода отменён</content>
+  <content contentuid="BG3AccessTurnBasedOff" version="1">[1]: отключено</content>
+  <content contentuid="BG3AccessTurnBasedWorldTurn" version="1">Ход мира</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Опыт: по [1] каждому из [2]</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] может повысить уровень</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">с [1] до [2]</content>

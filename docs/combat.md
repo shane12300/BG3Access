@@ -414,6 +414,44 @@ Final keys must be checked against world navigation (L is taken) and the game de
 - End turn stays the game's Space. Optional: with an action or bonus action left, warn once
   and require a second press.
 
+## Turn-based mode out of a fight
+
+The game's own mode (the bar's `EnterFTBButton` / `ExitFTBButton`, `ToggleTurnBasedMode`; the
+game's key is Shift+Space, `UIEnterTurnBased` / `UILeaveTurnBased`, which the mod leaves alone;
+the pad's is `ToggleManualTurnBasedMode`). Decided 2026-12-15: it behaves as a fight does, minus
+the enemies, and the mod adds no key of its own for it.
+
+- **Signal**: the entity's `IsInFTB` tag (`eoc::ftb::IsInFtbComponent`) with no
+  `CombatParticipant.CombatHandle`. Read in one place on each side: `turnBasedMode` in
+  `a11y-combat-host.lua`, `turns` in `a11y-world-host.lua`, `turnBased` in
+  `a11y-world-server.lua`. The state carries `turnBased` (the mode out of a fight) and `turns`
+  (a fight or the mode); `inCombat` still means a fight with a roster.
+- **Said**: the mode on, under the game's own name for it (the radial's handle), and
+  "<name> off"; "Your turn" with what is left each round; the end-turn request and its cancel;
+  "World's turn" once nobody of ours has been in turn for a second. A fight begun in the mode
+  says only "Combat"; a fight ending into it says "Combat over", the mode, then the turn.
+- **Turn**: from the same HUD lists as a fight's (`UIData.CurrentPartyCharactersInTurn`,
+  `IsCurrentTurn`, `EndTurnRequested`). There is no roster: turn order and threat answer
+  "Not in combat".
+- **Movement**: as in a fight. Backspace plans (cost, movement left, the partial move), the
+  second press walks by the game's own click on the ground (`h.moveTo`), which charges the
+  movement. The server's leg (`Osi.CharacterMoveToPosition`) is refused and a running one is
+  stopped; the guide's further legs, the walk's own jump, doors and passages on the way stay
+  off; routes are searched without passages, as a fight's are.
+- **Live 2026-12-15** (`probes/probe-ftb.lua`): in the mode all four of the party carry
+  `IsInFTB` and `IsInTurnBasedMode` on the client with no combat handle, and
+  `TurnBased.IsActiveCombatTurn` is true; 76 entities carry `IsInFTB`. The HUD lists the four in
+  `CurrentPartyCharactersInTurn`, and the selected character's view model has `InTurnBasedMode`
+  (a second signal, not used). The radial's handle reads "Turn-Based Mode". Only the visible one
+  of the two bar buttons is in the walk. Heard: the mode on and off, the shared "Your turn", the
+  plan and the walk with the movement charged, "World's turn" five seconds before the next round.
+- **Seen, not settled**: Space on one character of a shared turn says only the next character's
+  name (no "End turn requested", the turn's list not shortened); `EndTurnButton` reads
+  `IsEnabled` false while `CanEndTurn` is true.
+- **Not yet checked in the game**: a fight begun in the mode and one ending into it; the HUD's
+  lists during the world's turn (the probe came late); whether the pad's selector behaves as in
+  a fight (the pad's aiming lines in `a11y-world.lua` still ask for a fight).
+
 ## On the pad
 
 The pad is another input to the same fight, not another fight: what the keyboard says, the
@@ -639,7 +677,7 @@ does not know is logged once as a warning, as is whether the value reaches Lua a
 
 Vanilla keys: `tools/rebind-vanilla.ps1` moves the game's actions on the mod's keys to
 Ctrl+key (Sneak, Map, Tadpole powers, Character, Shove, Inventory, Spellbook, Throw, Jump,
-Short rest, Tactical camera, Reactions, Party view, Dual wielding, Turn-based mode) in
+Short rest, Tactical camera, Reactions, Party view, Dual wielding, `ToggleCombatMode` on U) in
 `PlayerProfiles\Public\inputconfig_p1.json`. F1-F4 stay. Written 2026-11-20; whether the
 game loads it is checked at the next launch.
 

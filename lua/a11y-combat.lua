@@ -37,6 +37,9 @@ function M.new(host)
         lastPoll = -math.huge, state = nil, turnKey = nil, plan = nil }
     local function T(key, fallback) return host.translate(key, fallback) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
+    -- A fight, or the game's turn-based mode out of one (state.turnBased): either way the
+    -- character has a turn, its movement is counted and the end-turn button is live.
+    local function turns(s) return s.inCombat == true or s.turnBased == true end
     local function say(text, interrupt) if text and text ~= "" then host.speak(text, interrupt ~= false) end end
     -- Every part given, an empty one (nil) anywhere included: ipairs stopped at the first, and a
     -- firing spot on level ground ("firing spot route 4.2 m", no height) lost the hit chance
@@ -227,7 +230,7 @@ function M.new(host)
     -- Out of turn a click does nothing, so say why instead.
     local function notMyTurn()
         local s = c.state
-        if s and s.inCombat and not s.myTurn then say(T("CombatNotYourTurn", "Not your turn")); return true end
+        if s and turns(s) and not s.myTurn then say(T("CombatNotYourTurn", "Not your turn")); return true end
     end
     -- Refusals the game's own click gets past by walking first: a sighted player clicks through
     -- them and the character moves to where the action can be used (2026-12-09: both Jumps
@@ -790,7 +793,7 @@ function M.new(host)
     -- First Backspace plans, the second walks (RTAccess). Returns true when it consumed the key.
     local function planMove(ctx)
         local s = c.state
-        if not s or not s.inCombat or not ctx or not ctx.cursor or not ctx.route then return false end
+        if not s or not turns(s) or not ctx or not ctx.cursor or not ctx.route then return false end
         local key = string.format("%.1f/%.1f/%.1f", ctx.cursor[1], ctx.cursor[2], ctx.cursor[3])
         if c.plan == key then
             c.plan = nil
@@ -840,7 +843,7 @@ function M.new(host)
         -- Down, its state is the game's own status among the conditions, said once (2026-12-10).
         local hp = s.actor.health and s.actor.health.hp
         local parts = { s.actor.name, hp and hp > 0 and healthText(s.actor.health) or nil }
-        if s.inCombat then parts[#parts + 1] = resources(s) end
+        if turns(s) then parts[#parts + 1] = resources(s) end
         for _, condition in ipairs(s.actor.conditions or {}) do parts[#parts + 1] = condition end
         say(join(parts))
     end
@@ -934,6 +937,8 @@ function M.new(host)
     end
 
     local PARTY_WAIT = 1
+    -- The game's own name of its turn-based mode (the pad radial's entry, a11y-graph-combat).
+    local MODE_NAME = "h4be39006g604dg47cbg98c4g6cb5238b645d"
     local function announceTurn(s, now)
         -- Our turn is said from the party's own list, once the game has filled it; a list still
         -- empty after a second (a party member the player does not steer) is not waited for.
@@ -941,10 +946,18 @@ function M.new(host)
             c.partyWaitFrom = c.partyWaitFrom or now
             if now - c.partyWaitFrom < PARTY_WAIT then return end
         else c.partyWaitFrom = nil end
-        local key = s.inCombat and table.concat(s.acting or {}, "|") or nil
+        local key = turns(s) and table.concat(s.acting or {}, "|") or nil
+        -- In the mode out of a fight, nobody of ours in turn is the world's turn. It is said once
+        -- it has lasted a moment: the party's list is also empty for an instant between turns.
+        if s.worldTurn then
+            c.worldFrom = c.worldFrom or now
+            if now - c.worldFrom < PARTY_WAIT then return end
+            key = "world"
+        else c.worldFrom = nil end
         if key == c.turnKey then return end
         c.turnKey = key
         if not key or key == "" then return end
+        if key == "world" then say(T("TurnBasedWorldTurn", "World's turn"), false); return end
         c.turnSaidAt = host.time()
         -- A downed one is named with the game's word for it (DOWNED: "Downed", "Sterbend").
         local names = {}
@@ -986,8 +999,8 @@ function M.new(host)
         if now - p.at > STALE or c.turnSaidAt and math.abs(c.turnSaidAt - p.at) <= SAME_MOMENT then
             c.actorPending = nil; return
         end
-        -- Out of a fight there is no turn announcement to wait for.
-        if s.inCombat and now - p.at < SAME_MOMENT then return end
+        -- Out of a fight and of the mode there is no turn announcement to wait for.
+        if turns(s) and now - p.at < SAME_MOMENT then return end
         c.actorPending = nil
         say(p.name)
     end
@@ -1215,7 +1228,7 @@ function M.new(host)
     -- there, a turn is the player's.
     local AUTO_READY = 3
     function c.useAtPoint(spell, point, done)
-        if (c.state and c.state.inCombat) or type(point) ~= "table" then return false, "in a fight" end
+        if (c.state and turns(c.state)) or type(point) ~= "table" then return false, "in a fight" end
         if not (host.readyAction and host.pointPreviewMatches and host.aimArea) then return false, "no action bar" end
         local ok, why = host.readyAction(spell)
         if not ok then return false, why end
@@ -1269,18 +1282,29 @@ function M.new(host)
                     c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
                     say(T("CombatEnds", "Combat over"), false)
                 end
+                -- The game's turn-based mode out of a fight, switched by the bar's button or the
+                -- game's key: said under the game's own name for it. A fight that begins in the
+                -- mode says only "Combat"; one that ends into it says the mode after "Combat over".
+                local mode = s.turnBased == true
+                if mode and not c.turnMode then say(T(MODE_NAME, "Turn-based mode"), false)
+                elseif c.turnMode and not mode and not s.inCombat then
+                    c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
+                    say(F("TurnBasedOff", "%s off", T(MODE_NAME, "Turn-based mode")), false)
+                end
+                c.turnMode = mode
+                if not s.worldTurn then c.worldFrom = nil end
                 announceTurn(s, now)
                 -- What the end-turn button shows: requested (Y, Space), or taken back while the
                 -- turn is still ours. Its end is the next turn's announcement, not a cancel. The
                 -- button is the selected character's: picking another in a shared turn is no change.
                 local who = s.actor and (s.actor.entity or s.actor.name)
-                if s.inCombat and s.endTurnRequested ~= nil then
+                if turns(s) and s.endTurnRequested ~= nil then
                     if c.endTurn ~= nil and c.endTurnWho == who and s.endTurnRequested ~= c.endTurn then
                         if s.endTurnRequested then say(T("CombatEndTurnRequested", "End turn requested"), false)
                         elseif s.myTurn then say(T("CombatEndTurnCancelled", "End turn cancelled"), false) end
                     end
                     c.endTurn, c.endTurnWho = s.endTurnRequested, who
-                elseif not s.inCombat then c.endTurn, c.endTurnWho = nil, nil end
+                elseif not turns(s) then c.endTurn, c.endTurnWho = nil, nil end
                 watchCharacter(s, now)
             end
             watchHealth(now)
@@ -1290,7 +1314,7 @@ function M.new(host)
             if c.spot then
                 local at = host.position and host.position()
                 local from = c.spot.from
-                if (s and not s.inCombat) or c.turnKey ~= c.spot.turn
+                if (s and not turns(s)) or c.turnKey ~= c.spot.turn
                     or (at and from and math.sqrt((at[1] - from[1]) ^ 2 + (at[3] - from[3]) ^ 2) > 0.5) then
                     c.spot = nil; dropWalk()
                 end

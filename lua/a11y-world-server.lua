@@ -296,6 +296,8 @@ end
 -- refuses unless the route is complete, ends at the point and is at most 45 m of walking.
 -- While the leg lasts, a jump of more than 4 m in one tick is reported, never repeated.
 local LEG_MAX=45
+-- The game's turn-based mode out of a fight: the entity's own tag (eoc::ftb::IsInFtbComponent).
+local function turnBased(actor) return soft(function() return actor.IsInFTB end)~=nil end
 local function dist(a,b) return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2) end
 function M.walkMove(actor,user,point)
     if not actor or type(point)~="table" then return false,"no actor" end
@@ -303,6 +305,7 @@ function M.walkMove(actor,user,point)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
     if not owns(owner,user) and not owns(partyUser,user) then return false,"not the sender's character" end
     if soft(function() return actor.CombatParticipant.CombatHandle end) then return false,"in a fight" end
+    if turnBased(actor) then return false,"turn-based mode" end
     local x,y,z=tonumber(point[1]),tonumber(point[2]),tonumber(point[3])
     if not x or not y or not z or x~=x or y~=y or z~=z then return false,"invalid point" end
     local id=uuid(actor)
@@ -339,13 +342,14 @@ function M.walkStop(actor,user)
 end
 -- A fight stops the leg at once (live 2026-11-30: a fight began during a leg and the character
 -- had 0 of 9 m of movement on its first turn): the story command would walk on in turn-based
--- mode and spend the movement.
+-- mode and spend the movement. The same when the game's turn-based mode is switched on out of a
+-- fight (the bar's button, the game's key): the turn's movement is the player's to spend.
 function M.watchLeg(id,from,actor)
     if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
     local last,ticks=from,0
     M.legTick=Ext.Events.Tick:Subscribe(function()
         ticks=ticks+1
-        if actor and soft(function() return actor.CombatParticipant.CombatHandle end) then
+        if actor and (soft(function() return actor.CombatParticipant.CombatHandle end) or turnBased(actor)) then
             pcall(function() Osi.PurgeOsirisQueue(id) end)
             M.legCombat=true
             if M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end

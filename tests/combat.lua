@@ -1094,6 +1094,28 @@ do
     check(state.endTurnRequested == true, "the end-turn request is read from the character")
     check(table.concat(state.actor.conditions, ",") == "Bless,Poisoned",
         "the effects are the portrait's, by name, an unnamed one left out: " .. table.concat(state.actor.conditions, ","))
+    check(state.turns and not state.turnBased, "a fight has turns and is not the mode out of a fight")
+    -- The game's turn-based mode out of a fight: the entity's own tag, and the turn from the
+    -- same HUD lists as a fight's, with no roster.
+    do
+        local fighting = me.CombatParticipant
+        me.CombatParticipant = nil
+        local roaming = h.state()
+        check(roaming and not roaming.inCombat and not roaming.turnBased and not roaming.turns and roaming.endTurnRequested == nil,
+            "free roaming has no turns and reads no end-turn button")
+        me.IsInFTB = {}
+        uiData.CurrentPartyCharactersInTurn = { vm({ EntityUUID = "tav", Name = "Tav", IsCurrentTurn = true }) }
+        local mode = h.state()
+        check(mode.turnBased and mode.turns and not mode.inCombat, "the mode out of a fight is read from the entity's tag")
+        check(mode.partyTurn and not mode.worldTurn and mode.acting[1] == "Tav" and mode.endTurnRequested == true,
+            "in the mode the party's turn and the end-turn request are the HUD's")
+        uiData.CurrentPartyCharactersInTurn = {}
+        mode = h.state()
+        check(mode.turnBased and mode.worldTurn and #mode.acting == 0, "nobody of ours in turn is the world's turn")
+        me.CombatParticipant = fighting
+        check(h.state().inCombat and not h.state().turnBased, "a fight in the mode is a fight")
+        me.IsInFTB = nil
+    end
     local armed = h.armed()
     check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
     h.aim(me)
@@ -1476,6 +1498,57 @@ do
     levels[2].ready = false; g.tick(5)
     levels[2].ready = true; g.tick(5)
     check(g.last() == "Gale can level up" and #g.spoken == before + 1, "the next level is said again: " .. g.last())
+end
+
+-- The game's turn-based mode out of a fight (state.turnBased): said on and off under the game's
+-- name, turns and movement as in a fight, the world's turn between rounds, and no roster.
+do
+    local m = fixture(); m.tick()
+    m.state.turnBased = true; m.state.partyTurn = true; m.state.myTurn = true; m.state.acting = { "Tav" }
+    m.tick()
+    check(m.queued[1] == "Turn-based mode", "the mode switched on is said: " .. tostring(m.queued[1]))
+    check(m.queued[2] == "Your turn, Tav, action, bonus action, reaction, 9 m movement", "then the turn, with what is left: " .. tostring(m.queued[2]))
+    m.tick()
+    check(#m.queued == 2, "neither is said again")
+    m.combat.action("combatStatus")
+    check(m.last() == "Tav, 20 of 30 health, action, bonus action, reaction, 9 m movement", "R names what is left in the mode: " .. m.last())
+    m.combat.action("combatOrder")
+    check(m.last() == "Not in combat", "there is no turn order out of a fight: " .. m.last())
+    local ctx = { cursor = { 3, 0, 4 }, route = function() return { reached = true, cost = 5 } end }
+    check(m.combat.action("move", ctx) and m.last() == "Reachable, costs 5 m, 4 m left after", "Backspace plans first in the mode: " .. m.last())
+    check(m.combat.action("move", ctx) == false, "the second Backspace lets the world walk")
+    local far = { cursor = { 30, 0, 4 }, route = function() return { reached = true, cost = 30 } end }
+    check(m.combat.action("move", far) and m.last():find("^Too far, 30 m"), "a point beyond the turn's movement is too far: " .. m.last())
+    check(select(2, m.combat.useAtPoint("Projectile_Jump", { 1, 0, 1 })) == "in a fight", "the walk's own jump is not used in the mode")
+    m.state.endTurnRequested = false; m.tick()
+    m.state.endTurnRequested = true; m.tick()
+    check(m.queued[#m.queued] == "End turn requested", "the end-turn request is said in the mode: " .. m.queued[#m.queued])
+    -- The round between: nobody of ours in turn. Said once it has lasted, and once.
+    local said = #m.queued
+    m.state.partyTurn = false; m.state.myTurn = false; m.state.acting = {}; m.state.worldTurn = true; m.state.endTurnRequested = false
+    m.tick()
+    check(#m.queued == said, "an instant with nobody in turn is not the world's turn yet")
+    m.tick(1)
+    check(m.queued[#m.queued] == "World's turn" and #m.queued == said + 1, "the world's turn is said: " .. m.queued[#m.queued])
+    m.tick(1); m.tick(1)
+    check(#m.queued == said + 1, "the world's turn is said once")
+    check(m.combat.action("interactCursor", { cursor = { 1, 0, 1 } }) == false, "nothing readied: Enter is the world's")
+    m.state.worldTurn = nil; m.state.partyTurn = true; m.state.myTurn = true; m.state.acting = { "Tav" }
+    m.tick()
+    check(m.queued[#m.queued] == "Your turn, Tav, action, bonus action, reaction, 9 m movement", "the next round is our turn again: " .. m.queued[#m.queued])
+    -- A fight begun in the mode is a fight; ended, the mode it left is named again.
+    said = #m.queued
+    m.state.turnBased = false; m.state.inCombat = true; m.tick()
+    check(m.queued[#m.queued] == "Combat" and #m.queued == said + 1, "a fight from the mode says only the fight: " .. m.queued[#m.queued])
+    m.state.inCombat = false; m.state.turnBased = true; m.tick()
+    check(m.queued[#m.queued - 2] == "Combat over" and m.queued[#m.queued - 1] == "Turn-based mode"
+        and m.queued[#m.queued]:find("^Your turn, Tav"),
+        "a fight ending into the mode names both, then the turn: " .. table.concat(m.queued, " / ", #m.queued - 2))
+    m.state.turnBased = false; m.state.partyTurn = nil; m.state.myTurn = nil; m.state.acting = {}; m.tick()
+    check(m.queued[#m.queued] == "Turn-based mode off", "the mode switched off is said: " .. m.queued[#m.queued])
+    check(m.combat.action("move", ctx) == false, "out of the mode Backspace is the world's walk at once")
+    m.combat.action("combatStatus")
+    check(m.last() == "Tav, 20 of 30 health", "and R names no turn's resources: " .. m.last())
 end
 
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

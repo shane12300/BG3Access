@@ -1201,6 +1201,22 @@ do
     g.key("DELETE",1)
     check(stops==1 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
 end
+-- The game's turn-based mode out of a fight (actor.turns without actor.combat): the walk is the
+-- game's own click on the ground, which charges the turn's movement, never the server's leg.
+do
+    for _,turns in ipairs({true,false}) do
+        local g=fixture()
+        g.host.path=function() return {reached=true,cost=4,nodes={{0,0,2},{0,0,4}},destination={0,0,4}} end
+        local clicks,legs={},{}
+        g.host.combatMove=function(_,p) clicks[#clicks+1]=p; return true end
+        g.host.walkMove=function(_,p) legs[#legs+1]=p; return true end
+        g.host.act=function() return false end
+        g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,turns=turns})
+        g.tick(1); g.key("PAGEDOWN"); g.key("HOME"); g.key("BACKSPACE")
+        if turns then check(#clicks==1 and #legs==0,"in turn-based mode the walk is the game's click: "..#clicks.." clicks, "..#legs.." legs")
+        else check(#clicks==0 and #legs==1,"free roaming keeps the server's leg when the controller refuses: "..#clicks.." clicks, "..#legs.." legs") end
+    end
+end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
 do
     local trip=fixture()
